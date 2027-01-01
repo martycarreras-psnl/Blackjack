@@ -219,7 +219,8 @@ export class Hud {
       }
       const half = v.w / 2 + 4;
       const x = Math.max(half, Math.min(this.width - half, at.x));
-      v.el.style.transform = `translate(${x.toFixed(1)}px,${at.y.toFixed(1)}px) translate(-50%,-50%)`;
+      const y = l.kind === 'mistake' ? Math.min(at.y, this.dockTop - 14) : at.y;
+      v.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
       if (l.kind === 'total') totals.push({ v, mine: l.mine && !l.split && window.innerHeight > 520, x, y: at.y });
     }
     // Where two totals would touch, the result word gives way and the number stays.

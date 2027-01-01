@@ -64,13 +64,13 @@ function equalSpacing(a: number, b: number, tMax: number, count: number): number
 }
 
 export function makeLayout(portrait: boolean): Layout {
-  const a = portrait ? 3.7 : 6.3;
-  const b = portrait ? 9.3 : 3.9;
+  const a = portrait ? 3.7 : 6.15;
+  const b = portrait ? 8.2 : 3.65;
   const cardScale = portrait ? 1.42 : 1;
   const betOffset = portrait ? 1.62 : 1.42;
   const edgeOffset = portrait ? 2.25 : 2.2;
   const railScale = portrait ? 0.7 : 1;
-  const figureOffset = portrait ? 3.5 : 3.8;
+  const figureOffset = portrait ? 3.5 : 3.7;
   const ts = equalSpacing(a, b, portrait ? 1.5 : 1.36, 7).reverse(); // seat 1 on the right
   const seats = ts.map((t): SeatSpots => {
     const c = offsetPoint(a, b, t, 0);
@@ -88,16 +88,16 @@ export function makeLayout(portrait: boolean): Layout {
       nz: c.nz,
     };
   });
-  const backZ = portrait ? -3.5 : -2.7;
+  const backZ = portrait ? -3.35 : -2.6;
   return {
     portrait,
     a,
     b,
     seats,
     dealer: { x: 0, z: portrait ? -1.05 : -0.6, yaw: 0 },
-    dealerFigure: { x: 0, z: backZ - (portrait ? 1.2 : 1.45), yaw: 0 },
+    dealerFigure: { x: 0, z: backZ - (portrait ? 1 : 1.2), yaw: 0 },
     shoe: portrait ? { x: 3.05, z: -2.15, yaw: -0.95 } : { x: 5.1, z: -1.35, yaw: -1.12 },
-    tray: { x: 0, z: backZ + (portrait ? 0.78 : 0.72), yaw: 0 },
+    tray: { x: 0, z: backZ + (portrait ? 0.66 : 0.64), yaw: 0 },
     discard: portrait ? { x: -4.3, z: -2.1, yaw: 0.5 } : { x: -5.9, z: -1.45, yaw: 0.6 },
     backZ,
     cardScale,

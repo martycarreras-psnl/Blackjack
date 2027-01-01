@@ -3,8 +3,9 @@ import { handTotal, isBlackjack, type Card } from '../engine/cards.ts';
 import type { Outcome, PlayMistake, RoundEvent } from '../engine/round.ts';
 import { CardKit, ChipKit, CARD_H, CARD_T, CHIP_T } from './assets.ts';
 import { framePoints, type Insets, type Pose } from './camera.ts';
-import { CHARACTERS, DEALER, Figure, type Mood } from './figures.ts';
+import { CHARACTERS, DEALER, DEALER_DROP, Figure, armClearance, type Clearance, type Mood } from './figures.ts';
 import { makeLayout, type Layout, type Spot } from './layout.ts';
+import { Surface } from './surface.ts';
 import { buildEnvironment, buildRoom, buildTable, type TableParts } from './table.ts';
 import { Clock, ease } from './tween.ts';
 
@@ -77,6 +78,7 @@ export class Stage {
   private table!: TableParts;
   private layout!: Layout;
   private readonly dealerFigure: Figure;
+  private clearance!: Clearance;
   private readonly figures = new Map<number, Figure>();
   private guests: Guest[] = [];
   private userSeat = 4;
@@ -226,7 +228,9 @@ export class Stage {
     this.room.clear();
     this.room.add(buildRoom(this.layout, anisotropy));
     const d = this.layout.dealerFigure;
-    this.dealerFigure.group.position.set(d.x, 0, d.z);
+    this.clearance = armClearance(new Surface(this.layout));
+    this.dealerFigure.group.position.set(d.x, DEALER_DROP, d.z);
+    this.dealerFigure.sitAt(this.clearance, portrait ? 0.78 : 0.95);
     this.key.angle = portrait ? 0.7 : 0.78;
     this.seatGuests();
     for (const h of this.hands) this.arrange(h, true);
@@ -253,10 +257,16 @@ export class Stage {
       const f = old.find((x) => x.character === c) ?? new Figure(c, this.clock, g.seat * 1.3 + g.character);
       const s = this.seatSpots(g.seat).figure;
       f.group.position.set(s.x, 0, s.z);
-      f.group.rotation.y = s.yaw;
+      // People near the user sit at a slight angle toward them rather than with their backs turned.
+      const me = this.seatSpots(this.userSeat).figure;
+      const turn = THREE.MathUtils.euclideanModulo(Math.atan2(me.x - s.x, me.z - s.z) - s.yaw + Math.PI, Math.PI * 2) - Math.PI;
+      // On the narrow table their arms would then reach over the chips, so only heads turn there.
+      f.group.rotation.y = s.yaw + (this.layout.portrait ? 0 : THREE.MathUtils.clamp(turn * 0.3, -0.45, 0.45));
+      f.sitAt(this.clearance, this.layout.portrait ? 0.9 : 1.05);
       this.figures.set(g.seat, f);
       this.scene.add(f.group);
     }
+    this.watchUser();
     this.table.stools.forEach((s, i) => (s.visible = i + 1 !== this.userSeat));
     this.dirty = true;
   }
@@ -282,16 +292,16 @@ export class Stage {
       around(p.bet, 0.5);
     };
     seat(this.userSeat);
+    const d = l.dealerFigure;
+    for (const x of [-0.6, 0.6]) pts.push(new THREE.Vector3(d.x + x, 2.06 + DEALER_DROP, d.z));
     if (focus !== 'user') {
       for (const g of this.guests) seat(g.seat);
-      const d = l.dealerFigure;
-      pts.push(new THREE.Vector3(d.x - 0.7, 2.1, d.z), new THREE.Vector3(d.x + 0.7, 2.1, d.z));
       if (!l.portrait) {
         pts.push(new THREE.Vector3(l.shoe.x + 1, 0.8, l.shoe.z - 0.5), new THREE.Vector3(l.discard.x - 0.7, 0.5, l.discard.z));
         for (const g of this.guests) {
           if (g.character === null) continue;
           const f = this.seatSpots(g.seat).figure;
-          if (Math.abs(g.seat - 4) >= 2) pts.push(new THREE.Vector3(f.x, 1.9, f.z));
+          if (Math.abs(g.seat - 4) >= 2) pts.push(new THREE.Vector3(f.x + Math.sign(f.x) * 0.45, 1.9, f.z));
         }
       } else if (this.guests.length > 1) {
         for (const g of this.guests) {
@@ -307,9 +317,14 @@ export class Stage {
       fov: this.camera.fov,
       width: this.width,
       height: this.height,
-      insets: this.insets,
+      // The middle of a wide top bar is empty: hair may reach into it, and on a phone held sideways the face too.
+      insets: l.portrait ? { ...this.insets, bottom: this.insets.bottom - 20 } : { ...this.insets, top: this.short ? 4 : this.insets.top - 10, bottom: this.insets.bottom - (this.short ? 0 : 20) },
       minDistance: l.portrait ? 15 : 10.5,
     });
+  }
+
+  private get short(): boolean {
+    return !this.layout.portrait && this.height <= 520;
   }
 
   private handsInView(pose: Pose): boolean {
@@ -331,13 +346,10 @@ export class Stage {
     if (!this.layout) return;
     const wide = this.frameFor('table');
     let to = wide;
-    // A phone on its side is too short to spare the room above the dealer.
-    const short = !this.layout.portrait && this.height <= 520;
-    if (this.focus === 'user' || short) {
+    if (this.focus === 'user' || this.short) {
       const near = this.frameFor('user');
-      const aside = Math.abs(this.userSeat - 4);
-      const close = this.layout.portrait ? 0.8 - aside * 0.08 : 0.55 - aside * 0.09;
-      let k = this.focus === 'user' ? close : close * 0.7;
+      // A wide screen has room to keep the other players' faces in the picture.
+      let k = this.focus === 'user' && (this.layout.portrait || this.short) ? 1 : 0.5;
       const at = (t: number): Pose => ({ position: wide.position.clone().lerp(near.position, t), quaternion: wide.quaternion.clone().slerp(near.quaternion, t) });
       // Ease in only as far as everyone's cards stay on screen and clear of the controls.
       while (k > 0.02 && !this.handsInView(at(k))) k -= 0.04;
@@ -591,11 +603,19 @@ export class Stage {
   }
 
   private watch(seat: number, id: number): void {
+    if (seat === this.userSeat) return this.watchUser();
     const { spot } = this.handFrame(this.hand(seat, id));
     const p = new THREE.Vector3(spot.x, 0, spot.z);
     for (const f of [this.dealerFigure, ...this.figures.values()]) {
       f.lookAt(f.group.worldToLocal(p.clone()));
     }
+  }
+
+  /** While the table waits for the user, everyone turns to them, so their faces show. */
+  private watchUser(): void {
+    const s = this.seatSpots(this.userSeat);
+    const p = new THREE.Vector3(s.figure.x + s.nx * 1.5, this.layout.portrait ? 5 : 3, s.figure.z + s.nz * 1.5);
+    for (const f of [this.dealerFigure, ...this.figures.values()]) f.lookAt(f.group.worldToLocal(p.clone()));
   }
 
   async play(e: RoundEvent): Promise<void> {
@@ -807,7 +827,7 @@ export class Stage {
     this.activeKey = null;
     this.glowOff();
     this.setFocus('table');
-    for (const f of [this.dealerFigure, ...this.figures.values()]) f.lookAt(null);
+    this.watchUser();
     const hands = this.hands;
     this.hands = [];
     this.marks.clear();

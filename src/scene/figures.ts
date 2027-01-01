@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { canvas } from './art.ts';
+import type { Surface } from './surface.ts';
 import { ease, type Clock } from './tween.ts';
 
 /**
@@ -217,9 +218,38 @@ const headGeo = skull(new THREE.SphereGeometry(1, 48, 36));
 const beardGeo = skull(new THREE.SphereGeometry(1, 48, 20, 0, Math.PI * 2, Math.PI * 0.575, Math.PI * 0.425));
 const limbGeo = (r: number, len: number) => new THREE.CapsuleGeometry(r, len, 6, 16).translate(0, -len / 2, 0);
 
+/** The dealer sits lower than the players, which keeps the face in frame. */
+export const DEALER_DROP = -0.12;
+const LIMB_R = 0.17;
+const PALM_R = 0.095;
+const FINGER_R = 0.045;
 const UPPER = 0.86;
 const FORE = 0.84;
+const REST_X = 0.36;
 const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+const ORIGIN = new THREE.Vector3();
+const goal = new THREE.Vector3();
+const d = new THREE.Vector3();
+const pole = new THREE.Vector3();
+const swing = new THREE.Vector3();
+const elbow = new THREE.Vector3();
+const wrist = new THREE.Vector3();
+const fore = new THREE.Vector3();
+const flat = new THREE.Vector3();
+const sample = new THREE.Vector3();
+const probe = new THREE.Vector3();
+const turn = new THREE.Matrix4();
+
+/** Minimum height for the centre of a limb, palm or fingertip at a place on the table. */
+export interface Clearance {
+  limb: (x: number, z: number) => number;
+  palm: (x: number, z: number) => number;
+  finger: (x: number, z: number) => number;
+  /** Elbow height for a forearm lying on the rail. */
+  rail: number;
+}
+export const armClearance = (s: Surface): Clearance => ({ limb: s.clearance(LIMB_R), palm: s.clearance(PALM_R), finger: s.clearance(FINGER_R), rail: s.railTop + LIMB_R });
 
 interface Arm {
   side: number;
@@ -240,6 +270,7 @@ export class Figure {
   private readonly eyes: THREE.Mesh[] = [];
   private readonly brows: THREE.Mesh[] = [];
   private readonly arms: Arm[] = [];
+  private table: Clearance | null = null;
   private readonly clock: Clock;
   private readonly phase: number;
   private readonly look = new THREE.Vector2(0, 0.12);
@@ -438,37 +469,83 @@ export class Figure {
       for (let i = 0; i < 4; i++) this.put(palm, new THREE.CapsuleGeometry(0.034, 0.12, 4, 8).rotateX(Math.PI / 2), skin, [(i - 1.5) * 0.066, -0.012, 0.25 - Math.abs(i - 1.5) * 0.02]);
       this.put(palm, new THREE.CapsuleGeometry(0.038, 0.1, 4, 8).rotateX(Math.PI / 2), skin, [-side * 0.14, 0, 0.1], 1, [0, side * -0.7, 0]);
       this.body.add(upper, fore, palm);
-      const dealer = c.outfit === 'dealer';
-      const rest = new THREE.Vector3(side * (dealer ? 0.62 : 0.5), dealer ? 0.34 : 0.36, dealer ? 1.0 : 1.0);
+      const rest = new THREE.Vector3(side * REST_X, 0.1, 1);
       this.arms.push({ side, shoulder: new THREE.Vector3(side * 0.66, 0.36, 0), hand: rest.clone(), rest, upper, fore, palm, token: 0 });
     }
   }
 
-  /** Two-bone IK with the elbow falling down and outward. */
-  private poseArms(): void {
-    const d = new THREE.Vector3();
-    const pole = new THREE.Vector3();
-    const elbow = new THREE.Vector3();
-    const q = new THREE.Quaternion();
-    const DOWN = new THREE.Vector3(0, -1, 0);
+  /** Puts the figure at a table, hands resting `forward` of the body. */
+  sitAt(table: Clearance, forward: number): void {
+    this.table = table;
     for (const a of this.arms) {
-      d.subVectors(a.hand, a.shoulder);
-      const len = Math.min(d.length(), (UPPER + FORE) * 0.995);
-      d.normalize();
-      const k = (UPPER * UPPER - FORE * FORE + len * len) / (2 * len);
-      const h = Math.sqrt(Math.max(0, UPPER * UPPER - k * k));
-      pole.set(a.side * 0.75, -0.55, -0.25);
-      pole.addScaledVector(d, -pole.dot(d)).normalize();
-      elbow.copy(a.shoulder).addScaledVector(d, k).addScaledVector(pole, h);
+      const resting = a.hand.equals(a.rest);
+      a.rest.z = forward;
+      if (resting) a.hand.copy(a.rest);
+    }
+  }
+
+  /**
+   * Two-bone IK. The elbow hangs down and outward; at a table it rises to the surface's level,
+   * and the hand lifts by the least that keeps the whole arm above everything on the table.
+   */
+  private poseArms(): void {
+    this.body.updateWorldMatrix(true, false);
+    const m = this.body.matrixWorld;
+    /** How far a body-space point sinks below its clearance height. */
+    const sunk = (p: THREE.Vector3, height: (x: number, z: number) => number) => {
+      probe.copy(p).applyMatrix4(m);
+      return height(probe.x, probe.z) - probe.y;
+    };
+    for (const a of this.arms) {
+      goal.copy(a.hand);
+      for (let pass = 0; ; pass++) {
+        d.subVectors(goal, a.shoulder);
+        const len = Math.min(d.length(), (UPPER + FORE) * 0.995);
+        d.normalize();
+        const k = (UPPER * UPPER - FORE * FORE + len * len) / (2 * len);
+        const h = Math.sqrt(Math.max(0, UPPER * UPPER - k * k));
+        pole.set(a.side * 0.75, -0.55, -0.25);
+        pole.addScaledVector(d, -pole.dot(d)).normalize();
+        swing.copy(UP).addScaledVector(d, -d.y);
+        const top = Math.acos(THREE.MathUtils.clamp(swing.clone().normalize().dot(pole), -1, 1));
+        swing.addScaledVector(pole, -swing.dot(pole)).normalize();
+        wrist.copy(a.shoulder).addScaledVector(d, len);
+        // At a table the elbow keeps level with the surface under the hand, so it moves as smoothly as the hand does.
+        let angle = 0;
+        if (this.table) {
+          sample.copy(a.shoulder).addScaledVector(d, k);
+          probe.copy(wrist).applyMatrix4(m);
+          const level = Math.max(this.table.rail, this.table.palm(probe.x, probe.z) + 0.08);
+          const rise = sunk(sample, () => level);
+          angle = Math.max(0, top - Math.acos(THREE.MathUtils.clamp(rise / Math.max(1e-4, h * Math.sqrt(1 - d.y * d.y)), -1, 1)));
+        }
+        elbow.copy(a.shoulder).addScaledVector(d, k).addScaledVector(pole, h * Math.cos(angle)).addScaledVector(swing, h * Math.sin(angle));
+        fore.subVectors(wrist, elbow).normalize();
+        flat.set(fore.x, THREE.MathUtils.clamp(fore.y * 0.25, -0.14, 0.2), fore.z).normalize();
+        let sink = 0;
+        if (this.table) {
+          for (let i = 1; i <= 5; i++) {
+            sink = Math.max(sink, sunk(sample.lerpVectors(a.shoulder, elbow, i / 5), this.table.limb));
+            sink = Math.max(sink, sunk(sample.lerpVectors(elbow, wrist, (i / 5) * 0.86), this.table.limb));
+          }
+          sink = Math.max(sink, sunk(sample.copy(wrist).addScaledVector(flat, 0.06), this.table.palm));
+          for (const x of [-0.14, 0.14]) {
+            sample.copy(wrist).addScaledVector(flat, 0.12);
+            sample.x += flat.z * x;
+            sample.z -= flat.x * x;
+            sink = Math.max(sink, sunk(sample, this.table.finger));
+          }
+          for (const z of [0.2, 0.33]) sink = Math.max(sink, sunk(sample.copy(wrist).addScaledVector(flat, z), this.table.finger));
+        }
+        if (sink <= 0.002 || pass === 7) break;
+        goal.y += sink * 1.05;
+      }
       a.upper.position.copy(a.shoulder);
-      a.upper.quaternion.copy(q.setFromUnitVectors(DOWN, elbow.clone().sub(a.shoulder).normalize()));
-      const wrist = a.shoulder.clone().addScaledVector(d, len);
+      a.upper.quaternion.setFromUnitVectors(DOWN, sample.subVectors(elbow, a.shoulder).normalize());
       a.fore.position.copy(elbow);
-      const dir = wrist.clone().sub(elbow).normalize();
-      a.fore.quaternion.copy(q.setFromUnitVectors(DOWN, dir));
+      a.fore.quaternion.setFromUnitVectors(DOWN, fore);
       a.palm.position.copy(wrist);
-      const flat = new THREE.Vector3(dir.x, dir.y * 0.25, dir.z).normalize();
-      a.palm.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(flat, new THREE.Vector3(), UP));
+      a.palm.quaternion.setFromRotationMatrix(turn.lookAt(flat, ORIGIN, UP));
     }
   }
 
@@ -495,7 +572,7 @@ export class Figure {
     if (g === 'hit') {
       await this.move(a, v(0.34, 0.34, 1.5), 0.22);
       for (let i = 0; i < 2; i++) {
-        await this.move(a, v(0.34, 0.16, 1.55), 0.08, 0);
+        await this.move(a, v(0.34, 0.06, 1.55), 0.08, 0);
         await this.move(a, v(0.34, 0.34, 1.52), 0.1, 0);
       }
       rest();
@@ -528,7 +605,7 @@ export class Figure {
   /** Turns the head toward a local-space point. */
   lookAt(p: THREE.Vector3 | null): void {
     if (!p) this.look.set(0, 0.12);
-    else this.look.set(THREE.MathUtils.clamp(Math.atan2(p.x, Math.max(0.2, p.z)), -0.95, 0.95), THREE.MathUtils.clamp((1.35 - p.y) / Math.max(2, Math.hypot(p.x, p.z)) - 0.14, -0.1, 0.34));
+    else this.look.set(THREE.MathUtils.clamp(Math.atan2(p.x, p.z), -1.2, 1.2), THREE.MathUtils.clamp((1.35 - p.y) / Math.max(2, Math.hypot(p.x, p.z)) - 0.14, -0.38, 0.34));
   }
 
   async react(mood: Mood): Promise<void> {

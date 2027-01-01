@@ -2,35 +2,12 @@ import * as THREE from 'three';
 import { CHIPS, DISPLAY, SANS, canvas, drawCarpet, drawChipEdge, drawChipFace, drawFibre, drawGlow } from './art.ts';
 import { CARD_H, CARD_W, CHIP_R } from './assets.ts';
 import { FLOOR_Y, offsetPoint, type Layout } from './layout.ts';
+import { outline, rail, railShape } from './surface.ts';
 
 type P = { x: number; z: number };
 
-/** Outline of the felt, counter-clockwise from above, with outward normals. */
-function outline(l: Layout): { pts: P[]; curveEnd: number } {
-  const pts: P[] = [];
-  const n = 120;
-  for (let i = 0; i <= n; i++) {
-    const t = Math.PI / 2 - (Math.PI * i) / n;
-    const p = offsetPoint(l.a, l.b, t, l.edgeOffset);
-    pts.push({ x: p.x, z: p.z });
-  }
-  const curveEnd = pts.length - 1;
-  const X = l.a + l.edgeOffset;
-  const r = l.portrait ? 1.5 : 2.2;
-  const zb = l.backZ;
-  const corner = (cx: number, from: number, to: number) => {
-    for (let i = 0; i <= 14; i++) {
-      const a = from + ((to - from) * i) / 14;
-      pts.push({ x: cx + Math.cos(a) * r, z: zb + r - Math.sin(a) * r });
-    }
-  };
-  corner(-X + r, Math.PI, Math.PI / 2);
-  corner(X - r, Math.PI / 2, 0);
-  return { pts, curveEnd };
-}
-
-/** Sweeps a closed profile (u outward, v up) around a closed path. */
-function sweep(path: P[], profile: Array<[number, number]>, closed = true): THREE.BufferGeometry {
+/** Sweeps a closed profile (u outward, v up) around a closed path. `shape` scales its width and the height above the felt. */
+function sweep(path: P[], profile: Array<[number, number]>, shape = (_: P) => ({ width: 1, height: 1 }), closed = true): THREE.BufferGeometry {
   const n = path.length;
   const m = profile.length;
   const pos: number[] = [];
@@ -51,8 +28,11 @@ function sweep(path: P[], profile: Array<[number, number]>, closed = true): THRE
       const q = path[(i - 1) % n]!;
       run += Math.hypot(p.x - q.x, p.z - q.z);
     }
+    const { width, height } = shape(p);
     for (let j = 0; j <= m; j++) {
-      const [u, v] = profile[j % m]!;
+      const [pu, pv] = profile[j % m]!;
+      const u = pu * width;
+      const v = pv > 0.03 ? 0.03 + (pv - 0.03) * height : pv;
       pos.push(p.x + nx * u, v, p.z + nz * u);
       uv.push(run, j / m);
     }
@@ -213,7 +193,9 @@ export function buildTable(l: Layout, o: { feltSize: number; anisotropy: number;
   const leather = new THREE.MeshStandardMaterial({ color: '#2a1712', roughness: 0.48, bumpMap: fibre, bumpScale: 0.6 });
 
   const R = l.railScale;
-  const { pts } = outline(l);
+  const pts = outline(l);
+  const side = (p: P) => railShape(l, p);
+  const r = rail(l);
 
   // Felt
   const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z)));
@@ -239,10 +221,10 @@ export function buildTable(l: Layout, o: { feltSize: number; anisotropy: number;
 
   // Brass inlay, leather rail, wooden apron
   add(sweep(pts, ellipseProfile(0.03, 0.01, 0.055, 0.045, 10)), brass, false);
-  add(sweep(pts, ellipseProfile(0.5 * R, 0.03, 0.44 * R, 0.22 * R + 0.03, 24)), leather);
-  add(sweep(pts, ellipseProfile(0.95 * R, -0.14, 0.06, 0.06, 10)), brass);
-  add(sweep(pts, [[0.1, -1.0], [0.5 * R, -0.95], [0.82 * R, -0.55], [0.9 * R, -0.12], [0.1, -0.12]]), wood);
-  add(sweep(pts, ellipseProfile(0.52 * R, -0.97, 0.045, 0.045, 8)), brass);
+  add(sweep(pts, ellipseProfile(r.u, r.v, r.ru, r.rv, 24), side), leather);
+  add(sweep(pts, ellipseProfile(0.95 * R, -0.14, 0.06, 0.06, 10), side), brass);
+  add(sweep(pts, [[0.1, -1.0], [0.5 * R, -0.95], [0.82 * R, -0.55], [0.9 * R, -0.12], [0.1, -0.12]], side), wood);
+  add(sweep(pts, ellipseProfile(0.52 * R, -0.97, 0.045, 0.045, 8), side), brass);
   const pedestal = new THREE.CylinderGeometry(1.5, 2.3, -FLOOR_Y - 0.9, 40);
   pedestal.scale(l.portrait ? 1 : 1.9, 1, 1);
   add(pedestal, wood).position.set(0, (FLOOR_Y - 0.9) / 2, l.b * 0.25);

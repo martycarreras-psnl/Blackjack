@@ -67,7 +67,12 @@ The game engine is separate from the graphics and fully determined by its seed, 
 
 `npm run simulate` plays basic strategy through the same engine the game uses and compares the result with the [published house edge](https://casinogamessimulator.com/blackjack/strategy/6-deck-dealer-stands-soft-17/) for these rules, 0.334%.
 
-@@SIM@@
+| Shuffle | Rounds | House edge | 95% margin of error | Difference from published |
+| --- | --- | --- | --- | --- |
+| Before every round | 1,500,000,012 | 0.3344% | ±0.0058 points | +0.0004 points |
+| At the cut card, as the game deals | 3,000,000,010 | 0.3570% | ±0.0041 points | +0.0230 points |
+
+The edge is the average loss as a share of the first bet. With a fresh shuffle before every round, the result matches the published figure. Dealing to a cut card costs the player slightly more, because rounds that use many small cards reach the cut card sooner.
 
 ## Running it
 

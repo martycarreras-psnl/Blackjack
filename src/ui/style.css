@@ -44,7 +44,9 @@ a { color: var(--brass-hi); text-underline-offset: 3px; }
 .hud button, .hud .dock { pointer-events: auto; }
 
 /* ---------------------------------------------------------- top bar */
-.bar { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: calc(60px + var(--safe-t)); padding: var(--safe-t) max(14px, var(--safe-r)) 0 max(22px, var(--safe-l)); background: linear-gradient(#050e0bf5 30%, #050e0b00); }
+.bar { isolation: isolate; position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: calc(60px + var(--safe-t)); padding: var(--safe-t) max(14px, var(--safe-r)) 0 max(22px, var(--safe-l)); }
+.bar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#050e0bf5 30%, #050e0b00); }
+@media (orientation: landscape) { .bar::before { mask-image: linear-gradient(90deg, #000 28%, #0000 44% 56%, #000 72%); } }
 .purse { display: flex; gap: 28px; }
 .purse div { display: flex; align-items: baseline; gap: 9px; }
 .purse dt { font-size: 14px; color: var(--muted); }
