@@ -376,7 +376,7 @@ export function openStats(store: Store, reset: () => void): void {
 function chart(s: Stats): HTMLElement {
   const v = s.history;
   if (v.length < 2) return h('p', { class: 'note' }, `You have ${money(v[0] ?? 0)}. The chart starts after your next round.`);
-  const W = 640, H = 190, L = 58, R = 12, T = 14, B = 26;
+  const W = Math.max(280, Math.min(640, window.innerWidth - 40)), H = 190, L = 58, R = 12, T = 14, B = 26;
   const lo = Math.min(...v), hi = Math.max(...v);
   const span = Math.max(hi - lo, 50);
   const step = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 1e4, 2e4, 5e4, 1e5, 1e6, 1e7].find((x) => span / x <= 4) ?? 1e8;

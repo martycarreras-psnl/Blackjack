@@ -25,13 +25,21 @@ export interface Message {
   tone?: 'good' | 'bad' | 'gold';
 }
 
+interface LabelView {
+  el: HTMLElement;
+  text: string;
+  cls: string;
+  w: number;
+  tight: boolean;
+}
+
 /** The flat layer: top bar, labels over the table, and the dock of controls. */
 export class Hud {
   readonly root: HTMLElement;
   private readonly balance = h('output', { class: 'money' });
   private readonly bet = h('output', { class: 'money' });
   private readonly labelLayer = h('div', { class: 'labels', 'aria-hidden': 'true' });
-  private readonly labels = new Map<string, { el: HTMLElement; text: string; cls: string; w: number }>();
+  private readonly labels = new Map<string, LabelView>();
   private readonly title = h('p', { class: 'msg-title' });
   private readonly body = h('p', { class: 'msg-body' });
   private readonly message = h('div', { class: 'msg' }, this.title, this.body);
@@ -45,6 +53,7 @@ export class Hud {
   private since = 0;
   private frozen = false;
   private width = innerWidth;
+  private dockTop = Infinity;
 
   constructor(menu: { table(): void; stats(): void; settings(): void; help(): void; sound(): void }) {
     const item = (name: Icon, label: string, run: () => void) => h('button', { class: 'menu-item', type: 'button', onclick: run, title: label }, icon(name), h('span', null, label));
@@ -171,6 +180,7 @@ export class Hud {
 
   resize(width: number): void {
     this.width = width;
+    this.dockTop = this.dock.offsetTop;
     for (const l of this.labels.values()) l.text = '\0';
   }
 
@@ -180,34 +190,44 @@ export class Hud {
     // On a narrow screen a full mistake label would cover a neighbour's cards, so
     // it shrinks to a mark once that player's turn is over.
     const narrow = (this.width < 760 && this.width < window.innerHeight) || window.innerHeight <= 520;
-    // Split hands can sit closer together than their result words need.
-    const splits = list.filter((l) => l.mine && l.split).map((l) => project(l.world).x);
-    const tight = splits.length > 1 && Math.abs(splits[0]! - splits[1]!) < 82;
+    const totals: { v: LabelView; mine: boolean; x: number; y: number }[] = [];
     for (const l of list) {
       const mark = l.kind === 'mistake' && narrow && l.tone !== 'active';
       if (l.kind === 'name' && marked.has(l.seat)) continue;
       const at = project(l.world);
       const slack = l.kind === 'total' ? 40 : 24;
-      if (at.x < -slack || at.x > this.width + slack) continue;
+      if (at.x < -slack || at.x > this.width + slack || (l.kind === 'name' && at.y > this.dockTop)) continue;
       seen.add(l.id);
       let v = this.labels.get(l.id);
       if (!v) {
-        v = { el: h('div'), text: '\0', cls: '', w: 0 };
+        v = { el: h('div'), text: '\0', cls: '', w: 0, tight: false };
         this.labels.set(l.id, v);
         this.labelLayer.append(v.el);
       }
-      const cls = `label ${l.kind} ${l.tone}${l.mine ? ' mine' : ''}${l.split ? (tight ? ' split tight' : ' split') : ''}${l.seat === 0 ? ' dealer' : ''}${mark ? ' mark' : ''}`;
+      const cls = `label ${l.kind} ${l.tone}${l.mine ? ' mine' : ''}${l.split ? ' split' : ''}${l.seat === 0 ? ' dealer' : ''}${mark ? ' mark' : ''}`;
       const title = mark ? '!' : l.text;
-      const text = `${title}\n${l.sub ?? ''}`;
+      // The dock states the amount; on a small screen it would only cover the cards.
+      const sub = narrow && l.kind === 'total' && !l.split ? l.sub?.replace(/\s*[+−-]\$.*/, '') : l.sub;
+      const text = `${title}\n${sub ?? ''}`;
       if (cls !== v.cls || text !== v.text) {
         v.el.className = v.cls = cls;
-        v.el.replaceChildren(h('b', null, title), l.sub ? h('span', null, l.sub) : '');
+        v.el.replaceChildren(h('b', null, title), sub ? h('span', null, sub) : '');
         v.text = text;
+        v.el.classList.remove('tight');
+        v.tight = false;
         v.w = v.el.offsetWidth;
       }
       const half = v.w / 2 + 4;
       const x = Math.max(half, Math.min(this.width - half, at.x));
       v.el.style.transform = `translate(${x.toFixed(1)}px,${at.y.toFixed(1)}px) translate(-50%,-50%)`;
+      if (l.kind === 'total') totals.push({ v, mine: l.mine && !l.split && window.innerHeight > 520, x, y: at.y });
+    }
+    // Where two totals would touch, the result word gives way and the number stays.
+    for (const a of totals) {
+      const tight = !a.mine && totals.some((b) => b !== a && Math.abs(a.y - b.y) < 25 && Math.abs(a.x - b.x) < (a.v.w + b.v.w) / 2 + 2);
+      if (tight === a.v.tight) continue;
+      a.v.tight = tight;
+      a.v.el.classList.toggle('tight', tight);
     }
     for (const [id, v] of this.labels) {
       if (seen.has(id)) continue;

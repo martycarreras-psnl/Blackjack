@@ -398,7 +398,7 @@ export class Game {
           choose(take);
         };
         this.hud.setMessage({ title: 'Insurance?', body: hint ? `Decline. ${INSURANCE_WHY}` : `Costs ${money(bet / 2)} and pays 2 to 1 if the dealer has blackjack.` });
-        this.hud.setControls('choice', [
+        this.hud.setControls('play', [
           { id: 'decline', label: 'No thanks', kind: 'play', keys: ['n'], cap: 'N', recommended: hint, run: () => pick(false) },
           { id: 'insure', label: `Insure for ${money(bet / 2)}`, kind: 'plain', keys: ['y'], cap: 'Y', run: () => pick(true) },
         ]);

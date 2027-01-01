@@ -312,6 +312,21 @@ export class Stage {
     });
   }
 
+  private handsInView(pose: Pose): boolean {
+    const cam = this.camera.clone();
+    cam.position.copy(pose.position);
+    cam.quaternion.copy(pose.quaternion);
+    cam.updateMatrixWorld();
+    const r = this.layout.cardScale;
+    return this.guests.every((g) => {
+      const c = this.seatSpots(g.seat).cards;
+      return [-0.6, 0.6].every((dx) => {
+        const v = new THREE.Vector3(c.x + dx * r, 0, c.z + 0.85 * r).project(cam);
+        return Math.abs(v.x) < 1 && (1 - v.y) * 0.5 * this.height < this.height - this.insets.bottom;
+      });
+    });
+  }
+
   private reframe(cut: boolean): void {
     if (!this.layout) return;
     const wide = this.frameFor('table');
@@ -322,8 +337,11 @@ export class Stage {
       const near = this.frameFor('user');
       const aside = Math.abs(this.userSeat - 4);
       const close = this.layout.portrait ? 0.8 - aside * 0.08 : 0.55 - aside * 0.09;
-      const k = this.focus === 'user' ? close : close * 0.7;
-      to = { position: wide.position.clone().lerp(near.position, k), quaternion: wide.quaternion.clone().slerp(near.quaternion, k) };
+      let k = this.focus === 'user' ? close : close * 0.7;
+      const at = (t: number): Pose => ({ position: wide.position.clone().lerp(near.position, t), quaternion: wide.quaternion.clone().slerp(near.quaternion, t) });
+      // Ease in only as far as everyone's cards stay on screen and clear of the controls.
+      while (k > 0.02 && !this.handsInView(at(k))) k -= 0.04;
+      to = at(Math.max(0, k));
     }
     const token = ++this.poseToken;
     const from = this.pose ?? to;

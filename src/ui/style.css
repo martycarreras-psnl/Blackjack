@@ -36,6 +36,7 @@ a { color: var(--brass-hi); text-underline-offset: 3px; }
 .notice { z-index: 50; }
 .notice > div { max-width: 480px; display: grid; gap: 16px; justify-items: center; }
 .notice h1 { font: 600 32px/1.15 var(--display); color: var(--ivory); text-wrap: balance; }
+.notice .btn { font-family: var(--sans); }
 .notice p { font: 400 16px/1.55 var(--sans); }
 
 .stage, .stage canvas { position: absolute; inset: 0; display: block; }
@@ -63,7 +64,7 @@ a { color: var(--brass-hi); text-underline-offset: 3px; }
 .label.total.mine b, .label.total.dealer b { font-size: 20px; }
 .label.total.mine.split { height: 28px; padding: 0 9px; gap: 4px; font-size: 13px; }
 .label.total.mine.split b { font-size: 17px; }
-.label.total.mine.tight span { display: none; }
+.label.total.tight span { display: none; }
 .label.total.active { background: var(--ivory); color: var(--ink); box-shadow: 0 0 0 2px var(--brass), 0 3px 10px #0008; }
 .label.total.good { background: #1d6b3f; color: #effbf0; }
 .label.total.bad { background: #7c2a20; color: #fff0ea; }
@@ -130,6 +131,7 @@ kbd { font: 600 12px/1 var(--sans); min-width: 20px; padding: 4px 5px; border-ra
 
 .banner { position: absolute; top: calc(66px + var(--safe-t)); left: 50%; transform: translateX(-50%); width: max-content; padding: 8px 16px; border-radius: 8px; background: var(--brass); color: var(--ink); font-weight: 600; font-size: 15px; max-width: calc(100vw - 24px); text-align: center; }
 .toast { position: absolute; top: calc(66px + var(--safe-t)); right: 16px; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; }
+.hud:is([data-phase='play'], [data-phase='busy']) .toast { display: none; }
 .toast .btn { min-width: 0; min-height: 44px; }
 
 /* ---------------------------------------------------------- sheets */
@@ -260,6 +262,7 @@ option { background: #0b1c16; }
 
 /* ---------------------------------------------------------- phones */
 @media (max-width: 1060px) { .menu-item span { display: none; } .menu-item { justify-content: center; padding: 0 10px; } .controls .btn { min-width: 88px; padding-inline: 14px; } .dock { gap: 20px; } }
+@media (min-width: 761px) { .banner { top: calc(12px + var(--safe-t)); padding-block: 7px; } }
 @media (max-width: 760px) {
   .sheet, .sheet.wide { width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
   .sheet header { padding: 20px 10px 12px 20px; }
@@ -285,7 +288,7 @@ option { background: #0b1c16; }
   .money { font-size: 18px; }
   .bar nav { gap: 0; }
   .menu-item { padding: 0; }
-  .dock { height: calc(238px + var(--safe-b)); padding: 14px 14px calc(12px + var(--safe-b)); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+  .dock { height: calc(252px + var(--safe-b)); padding: 14px 14px calc(12px + var(--safe-b)); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
   .hud::after { height: calc(290px + var(--safe-b)); }
   .msg { text-align: center; max-width: none; align-self: center; }
   .msg-title { font-size: 21px; }
@@ -316,15 +319,18 @@ option { background: #0b1c16; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .bar { height: calc(46px + var(--safe-t)); }
-  .dock { height: calc(78px + var(--safe-b)); padding-block: 4px calc(8px + var(--safe-b)); max-width: none; gap: 14px; }
-  .hud::after { height: 104px; }
+  .dock { height: calc(92px + var(--safe-b)); padding-block: 4px calc(8px + var(--safe-b)); max-width: none; gap: 14px; }
+  .hud::after { height: 122px; }
+  .banner { top: calc(7px + var(--safe-t)); padding: 5px 12px; font-size: 14px; }
+  @media (max-width: 760px) { .banner { top: calc(46px + var(--safe-t)); } }
   .msg-title { font-size: 18px; }
-  .msg-body { font-size: 13.5px; line-height: 1.3; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .msg-body { font-size: 13.5px; line-height: 1.3; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .controls { gap: 10px; min-height: 48px; }
   .controls .btn { min-height: 48px; min-width: 70px; padding: 2px 12px; font-size: 16px; }
   .chip { width: 50px; height: 50px; }
   .row, .chips { gap: 7px; }
-  .label.total { height: 22px; }
+  .label.total:not(.mine, .dealer) { height: 20px; min-width: 24px; padding: 0 4px; }
+  .label.total:not(.mine, .dealer) b { font-size: 14px; }
   .label.total.mine, .label.total.dealer { height: 27px; }
   .label.total.mine b, .label.total.dealer b { font-size: 17px; }
   .label.total:not(.mine, .dealer) span { display: none; }
