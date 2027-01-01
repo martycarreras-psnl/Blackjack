@@ -2,6 +2,8 @@
 
 A 3D blackjack table that runs in the browser. Play alone or with up to six simulated players who make the mistakes real people make, then replay a round to see whether their mistakes changed your result.
 
+**[Play it now](https://martycarreras-psnl.github.io/Blackjack/)**
+
 Play money only. There is no server, account or tracking, and the game makes no requests to other sites. Your progress stays in your browser.
 
 ![The table on a desktop, with six other players](docs/desktop.webp)
@@ -99,13 +101,9 @@ Offline play works only in the production build.
 
 ## Publishing
 
-Nothing is published yet, and nothing publishes by itself. The address will be <https://martycarreras-psnl.github.io/Blackjack/>. To publish:
+The game is live at <https://martycarreras-psnl.github.io/Blackjack/>, served by GitHub Pages. Pushing to `main` does not update it. To publish a new version, open **Actions**, choose **Publish to GitHub Pages** and select **Run workflow**.
 
-1. Make the repository public, under **Settings > General > Danger Zone**. GitHub Pages needs this on the free plan.
-2. Under **Settings > Pages**, set **Source** to **GitHub Actions**.
-3. Under **Actions**, choose **Publish to GitHub Pages** and select **Run workflow**. The workflow appears there once it is on the default branch.
-
-Repeat step 3 to publish a new version. To publish on every change instead, add a `push` trigger for `main` in `.github/workflows/pages.yml`.
+To publish on every change instead, add a `push` trigger for `main` in `.github/workflows/pages.yml`.
 
 ## Credits and licences
 
