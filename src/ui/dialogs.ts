@@ -1,10 +1,11 @@
 import { handTotal, rankLabel, suitOf, type Card } from '../engine/cards.ts';
 import { MAX_RATE, SKILLS, type SkillId } from '../engine/players.ts';
+import { randomSeed, Rng } from '../engine/rng.ts';
 import type { Round } from '../engine/round.ts';
 import { basicStrategy } from '../engine/strategy.ts';
 import type { ReplayView } from '../app/game.ts';
 import { worstSlips, type Stats } from '../app/stats.ts';
-import { MAX_OTHERS, SEATS, seatOthers, type Settings, type Store, type TableSetup } from '../app/store.ts';
+import { MAX_OTHERS, randomizeSkills, SEATS, seatOthers, type Settings, type Store, type TableSetup } from '../app/store.ts';
 import { capital, did, mistakeText, MOVE } from '../app/words.ts';
 import { CHARACTERS } from '../scene/figures.ts';
 import { h, icon, money, percent, plural, signed } from './dom.ts';
@@ -181,10 +182,28 @@ export function openTable(store: Store, o: { welcome: boolean; inRound: boolean;
     if (!everyone.contains(document.activeElement)) drawEveryone();
   };
 
+  const rng = new Rng(randomSeed());
+  const drawn = h('p', { class: 'sr', role: 'status' });
+  const randomize = h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn plain',
+      onclick: () => {
+        randomizeSkills(draft, rng);
+        drawEveryone();
+        drawPlayers();
+        drawn.textContent = seatOthers(draft).map(({ character }) => `${CHARACTERS[character]!.name}: ${SKILL_OPTIONS.find((s) => s.value === draft.others[character]!.skill)!.label}`).join(', ');
+      },
+    },
+    h('span', { class: 'btn-label' }, icon('dice'), 'Randomize'),
+  );
+
   const skills = h(
     'section',
     { class: 'skills' },
-    h('h3', null, 'How well do they play?'),
+    h('div', { class: 'skills-head' }, h('h3', null, 'How well do they play?'), randomize),
+    drawn,
     everyone,
     players,
     h('p', { class: 'note' }, 'The percentage is how often a player departs from basic strategy, with the sort of errors people really make. It can help or hurt you on any one hand, but it does not change your odds over time.'),

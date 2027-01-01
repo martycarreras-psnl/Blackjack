@@ -21,6 +21,7 @@ const PATHS = {
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.6a2.4 2.4 0 1 1 3.4 2.2c-.8.4-1.1.9-1.1 1.7"/><circle cx="12" cy="16.4" r=".6" fill="currentColor"/>',
   sound: '<path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5z"/><path d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.8a7.4 7.4 0 0 1 0 10.4"/>',
   muted: '<path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5z"/><path d="m15.5 9.5 5 5m0-5-5 5"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.7 8.7h.01M15.3 8.7h.01M12 12h.01M8.7 15.3h.01M15.3 15.3h.01" stroke-width="2.4"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   minus: '<path d="M6 12h12"/>',
   plus: '<path d="M6 12h12M12 6v12"/>',

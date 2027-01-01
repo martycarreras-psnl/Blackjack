@@ -1,4 +1,5 @@
 import { MAX_RATE, SKILLS, type SkillId } from '../engine/players.ts';
+import type { Rng } from '../engine/rng.ts';
 import type { SeatInit } from '../engine/round.ts';
 import { SHOE_SIZE } from '../engine/shoe.ts';
 import type { Action } from '../engine/strategy.ts';
@@ -75,6 +76,18 @@ export const defaults = (): Save => ({
 });
 
 export const rateOf = (p: OtherPlayer): number => (p.skill === 'custom' ? p.custom : SKILLS[p.skill].rate);
+
+/**
+ * Gives every character their own level, each of the four equally likely whatever the others get.
+ * Draws again if nobody at the table would change, so the action always does something visible.
+ */
+export function randomizeSkills(t: TableSetup, rng: Rng): void {
+  const levels = Object.keys(SKILLS) as (keyof typeof SKILLS)[];
+  const seated = () => t.others.slice(0, t.count).map((p) => p.skill).join();
+  const before = seated();
+  do for (const p of t.others) p.skill = levels[rng.int(levels.length)]!;
+  while (t.count > 0 && seated() === before);
+}
 
 /** Seats the chosen number of players as close to you as possible, in seat order. */
 export function seatOthers(t: TableSetup): { seat: number; character: number }[] {

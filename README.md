@@ -9,7 +9,7 @@ Play money only. There is no server, account or tracking, and the game makes no 
 ## What you can do
 
 - **Choose your table.** Seven seats, zero to six other players, and any seat for you.
-- **Choose how well the others play.** Set each player or the whole table: Expert (0% mistakes), Solid (about 5%), Casual (about 15%), Beginner (about 30%), or Custom (0 to 50%). The percentage is the share of their decisions that differ from basic strategy. They go wrong in believable ways, such as standing on 16 against a 10 or taking insurance.
+- **Choose how well the others play.** Set each player or the whole table: Expert (0% mistakes), Solid (about 5%), Casual (about 15%), Beginner (about 30%), or Custom (0 to 50%). The percentage is the share of their decisions that differ from basic strategy. They go wrong in believable ways, such as standing on 16 against a 10 or taking insurance. **Randomize** gives each player their own level, drawn from the four named ones, which you can then change or draw again.
 - **Replay a round without the mistakes.** See [Mistake replay](#mistake-replay).
 - **Get coached.** Ask for a hint before you act, a grade afterwards, or neither. The coach explains why a play is right.
 - **Follow your results.** Win rate, streaks, strategy accuracy, your most frequent mistakes and a bankroll chart.
