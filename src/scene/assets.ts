@@ -64,7 +64,7 @@ export class CardKit {
     const map = new THREE.CanvasTexture(image);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = this.anisotropy;
-    return new THREE.MeshStandardMaterial({ map, roughness: 0.42, envMapIntensity: 0.5 });
+    return new THREE.MeshStandardMaterial({ map, roughness: 0.66, envMapIntensity: 0.3 });
   }
 
   make(card: Card): THREE.Group {

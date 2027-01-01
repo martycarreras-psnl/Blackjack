@@ -170,7 +170,7 @@ export function explain(s: Situation, legal: Legal, correct: Action): string {
     const nearly = total >= 9 && !legal.double ? '' : total >= 9 ? ' It is not quite strong enough to double here.' : '';
     return `No card can bust ${total}, so another card can only help.${nearly}`;
   }
-  const miss = chartCode(total, soft, up) === 'R' ? ' Surrender would be better, but only on your first two cards.' : '';
+  const miss = chartCode(total, soft, up) === 'R' ? ' Surrender is no longer an option.' : '';
   if (total === 12 && weak) return `Only tens bust a 12 (${risk}), and ${upName(up)} is not weak enough for the dealer to rely on. Hitting loses slightly less.`;
   return `Standing on ${total} wins only if the dealer busts, and showing ${upName(up)} that is just ${bust}. Hitting risks a bust (${risk}) but loses less overall.${miss}`;
 }

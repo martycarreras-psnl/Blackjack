@@ -26,12 +26,16 @@ export interface Label {
   tone: 'plain' | 'active' | 'good' | 'bad' | 'even' | 'gold';
   sub?: string;
   mine: boolean;
+  /** One of several hands the player split into. */
+  split?: boolean;
 }
 
 interface CardView {
   obj: THREE.Group;
   card: Card;
   up: boolean;
+  /** Face already turned towards the players, so it may count in the total. */
+  seen: boolean;
   token: number;
 }
 interface HandView {
@@ -46,7 +50,7 @@ interface HandView {
 
 const QUALITY: Record<Quality, { dpr: number; shadow: number; felt: number; card: number }> = {
   high: { dpr: 2, shadow: 2048, felt: 2048, card: 384 },
-  medium: { dpr: 1.5, shadow: 1024, felt: 2048, card: 320 },
+  medium: { dpr: 1.8, shadow: 1024, felt: 2048, card: 320 },
   low: { dpr: 1, shadow: 512, felt: 1024, card: 256 },
 };
 
@@ -97,6 +101,7 @@ export class Stage {
   private dirty = true;
   private lastDraw = 0;
   private slow: number[] = [];
+  private strikes = 0;
   private dealt = 0;
   private stopped = false;
 
@@ -311,10 +316,13 @@ export class Stage {
     if (!this.layout) return;
     const wide = this.frameFor('table');
     let to = wide;
-    if (this.focus === 'user') {
+    // A phone on its side is too short to spare the room above the dealer.
+    const short = !this.layout.portrait && this.height <= 520;
+    if (this.focus === 'user' || short) {
       const near = this.frameFor('user');
       const aside = Math.abs(this.userSeat - 4);
-      const k = this.layout.portrait ? 0.8 - aside * 0.08 : 0.55 - aside * 0.09;
+      const close = this.layout.portrait ? 0.8 - aside * 0.08 : 0.55 - aside * 0.09;
+      const k = this.focus === 'user' ? close : close * 0.7;
       to = { position: wide.position.clone().lerp(near.position, k), quaternion: wide.quaternion.clone().slerp(near.quaternion, k) };
     }
     const token = ++this.poseToken;
@@ -366,8 +374,8 @@ export class Stage {
     const s = this.seatSpots(h.seat).cards;
     const k = this.layout.cardScale;
     if (n === 1) return { spot: s, scale: k };
-    if (n === 2) return { spot: this.local(s, (i - 0.5) * 1.24 * k, 0), scale: 0.8 * k };
-    return { spot: this.local(s, ((i % 2) - 0.5) * 1.12 * k, (Math.floor(i / 2) - 0.5) * 1.02 * k - 0.1), scale: 0.64 * k };
+    if (n === 2) return { spot: this.local(s, (i - 0.5) * (h.seat === this.userSeat ? 1.34 : 1.24) * k, 0), scale: 0.8 * k };
+    return { spot: this.local(s, ((i % 2) - 0.5) * (h.seat === this.userSeat ? 1.34 : 1.12) * k, (Math.floor(i / 2) - 0.5) * 1.16 * k - 0.2), scale: 0.64 * k };
   }
 
   private cardSpot(h: HandView, i: number): { spot: Spot; y: number; scale: number } {
@@ -396,6 +404,7 @@ export class Stage {
       obj.position.set(from.x + (to.spot.x - from.x) * k, from.y + (to.y - from.y) * k + Math.sin(Math.PI * Math.min(1, k)) * lift, from.z + (to.spot.z - from.z) * k);
       obj.rotation.set(0, yaw0 + (to.spot.yaw - yaw0) * k, roll0 + (roll1 - roll0) * ease.inOut(f));
       obj.scale.setScalar(s0 + (to.scale - s0) * k);
+      if (f >= 0.5) c.seen = up;
     };
     if (o.cut || !this.motion) {
       step(1);
@@ -704,7 +713,7 @@ export class Stage {
     obj.rotation.set(0, this.table.mouthYaw, Math.PI);
     obj.scale.setScalar(this.layout.cardScale * 0.9);
     this.scene.add(obj);
-    const view: CardView = { obj, card, up: false, token: 0 };
+    const view: CardView = { obj, card, up: false, seen: false, token: 0 };
     h.cards.push(view);
     this.dealt++;
     this.arrangeExcept(h, view);
@@ -827,7 +836,7 @@ export class Stage {
       await Promise.all(
         Array.from({ length: 12 }, async (_, i) => {
           const obj = this.cards.make(0);
-          const c: CardView = { obj, card: 0, up: false, token: 0 };
+          const c: CardView = { obj, card: 0, up: false, seen: false, token: 0 };
           this.place(obj, d, 0.5);
           obj.rotation.z = Math.PI;
           this.scene.add(obj);
@@ -860,7 +869,7 @@ export class Stage {
     const out: Label[] = [];
     const nameOf = new Map(this.guests.map((g) => [g.seat, g.character]));
     for (const h of this.hands) {
-      const shown = h.cards.filter((c) => c.up).map((c) => c.card);
+      const shown = h.cards.filter((c) => c.seen).map((c) => c.card);
       if (!shown.length) continue;
       const { spot, scale } = this.handFrame(h);
       const at = this.local(spot, 0, CARD_H * 0.5 * scale);
@@ -885,9 +894,9 @@ export class Stage {
         tone = o.net > 0 ? (o.outcome === 'blackjack' ? 'gold' : 'good') : o.net < 0 ? 'bad' : 'even';
         const word = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust', surrender: 'Surrender' }[o.outcome];
         if (o.outcome === 'blackjack') text = '21';
-        sub = mine && o.net ? `${word} ${o.net > 0 ? '+' : '−'}${money(Math.abs(o.net))}` : word;
+        sub = mine && o.net && !split ? `${word} ${o.net > 0 ? '+' : '−'}${money(Math.abs(o.net))}` : word;
       }
-      out.push({ id: `t${h.seat}/${h.id}`, kind: 'total', seat: h.seat, world: new THREE.Vector3(at.x, 0.03, at.z), text, tone, mine, ...(sub && { sub }) });
+      out.push({ id: `t${h.seat}/${h.id}`, kind: 'total', seat: h.seat, world: new THREE.Vector3(at.x, 0.03, at.z), text, tone, mine, split, ...(sub && { sub }) });
     }
     for (const g of this.guests) {
       if (g.character === null) continue;
@@ -895,7 +904,7 @@ export class Stage {
       const world = new THREE.Vector3(s.bet.x + s.nx * 1.02, 0.3, s.bet.z + s.nz * 1.02);
       out.push({ id: `n${g.seat}`, kind: 'name', seat: g.seat, world, text: CHARACTERS[nameOf.get(g.seat)!]!.name, tone: 'plain', mine: false });
       const m = this.marks.get(g.seat);
-      if (m && this.showMistakes) out.push({ id: `m${g.seat}`, kind: 'mistake', seat: g.seat, world: world.clone(), text: m, tone: 'bad', mine: false });
+      if (m && this.showMistakes) out.push({ id: `m${g.seat}`, kind: 'mistake', seat: g.seat, world: world.clone(), text: m, tone: this.activeKey?.startsWith(`${g.seat}/`) ? 'active' : 'bad', mine: false });
     }
     return out;
   }
@@ -940,7 +949,9 @@ export class Stage {
     if (this.slow.length < 50) return;
     const median = this.slow.sort((a, b) => a - b)[25]!;
     this.slow = [];
-    if (median < 0.0255 || this.quality === 'low') return;
+    this.strikes = median < 0.0255 ? 0 : this.strikes + 1;
+    if (this.strikes < 2 || this.quality === 'low') return;
+    this.strikes = 0;
     this.quality = this.quality === 'high' ? 'medium' : 'low';
     this.applyQuality();
     this.onQuality(this.quality);

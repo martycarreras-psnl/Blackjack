@@ -76,6 +76,7 @@ export interface UserDecision {
   action: Action;
   correct: Action;
   situation: Situation;
+  legal: Legal;
 }
 
 export type Waiting = 'insurance' | 'action' | 'done';
@@ -224,6 +225,7 @@ export class Round {
       action,
       correct: basicStrategy(situation, legal),
       situation,
+      legal,
     });
     this.apply(a.seat, a.hand, action);
     return this.run();
