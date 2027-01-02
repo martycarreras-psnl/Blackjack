@@ -226,27 +226,53 @@ function readStats(x: unknown, bankroll: number): Stats {
   };
 }
 
-const KEY = 'blackjack/save/1';
+const KEY = 'blackjack/save/2';
+/**
+ * Where the first release saved, in the same format. Read until there is a newer save, never written:
+ * a page still running that release saves here without checking, and must not be able to undo this one.
+ */
+const FIRST_KEY = 'blackjack/save/1';
+const readRaw = () => localStorage.getItem(KEY) ?? localStorage.getItem(FIRST_KEY);
 
 /** The whole save is one value, so a finished round is stored all at once or not at all. */
 export class Store {
   readonly data: Save;
   /** False when the browser refuses storage, e.g. some private windows. */
   saving = true;
+  /** Called instead of saving when another copy of the game has saved since this one last did. */
+  onStale: () => void = () => {};
+  /** What storage held when this copy last read or wrote it. */
+  private seen: string | null = null;
 
   constructor() {
-    let raw: string | null = null;
     try {
-      raw = localStorage.getItem(KEY);
+      this.seen = readRaw();
     } catch {
       this.saving = false;
     }
-    this.data = readSave(raw);
+    this.data = readSave(this.seen);
   }
 
-  write(): void {
+  /**
+   * True when another tab, or a page brought back by the Back button, has left this copy behind.
+   * A save that has been cleared is not newer, so this copy may write it again.
+   */
+  get stale(): boolean {
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
+      const now = readRaw();
+      return now !== null && now !== this.seen;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Never replaces progress this copy has not seen: one old page would undo every round since. */
+  write(): void {
+    if (this.stale) return this.onStale();
+    const next = JSON.stringify(this.data);
+    try {
+      localStorage.setItem(KEY, next);
+      this.seen = next;
       this.saving = true;
     } catch {
       this.saving = false;

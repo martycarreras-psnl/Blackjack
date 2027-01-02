@@ -41,6 +41,12 @@ function firstTier(software: boolean): Quality {
 
 async function boot(): Promise<void> {
   const store = new Store();
+  // An out-of-date copy starts again from the latest save, but only once someone is looking at it.
+  const catchUp = () => {
+    if (document.visibilityState === 'visible' && store.stale) location.reload();
+  };
+  store.onStale = catchUp;
+  for (const e of ['pageshow', 'focus', 'visibilitychange']) addEventListener(e, catchUp);
   const gpu = graphics();
   if (!gpu.ok) {
     app.replaceChildren(notice('This game needs 3D graphics', 'Your browser has WebGL turned off or does not support it. Turn on hardware acceleration in the browser’s settings, or open the game in a current version of Chrome, Edge, Firefox or Safari.'));

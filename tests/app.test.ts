@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { defaults, randomizeSkills, readSave, seatOthers } from '../src/app/store.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaults, randomizeSkills, readSave, seatOthers, Store } from '../src/app/store.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { emptyStats, HISTORY_MAX, record, type RoundSummary, worstSlips } from '../src/app/stats.ts';
 
@@ -64,6 +64,70 @@ describe('saved game', () => {
     const d = { ...defaults(), bankroll: 640, round: { shoeSeed: 1, start: 1, playerSeed: 1, seats: [{ seat: 1, bet: 25, rate: 0 }], actions: [] } };
     const r = readSave(JSON.stringify(d));
     expect([r.round, r.bankroll]).toEqual([null, 640]);
+  });
+});
+
+describe('two copies of the game', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function browser(saved?: string) {
+    const kept = new Map<string, string>(saved === undefined ? [] : [['blackjack/save/1', saved]]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    return kept;
+  }
+
+  it('does not let an older copy undo newer chips, statistics or the hand in progress', () => {
+    browser(JSON.stringify({ ...defaults(), welcomed: true }));
+    const old = new Store();
+    const current = new Store();
+    current.data.bankroll = 1450;
+    record(current.data.stats, round({ net: 450, bankroll: 1450 }));
+    current.data.round = { shoeSeed: 9, start: 40, playerSeed: 3, insurance: null, actions: ['hit'], hintedInsurance: false, hinted: [false], seats: [{ seat: 4, bet: 25, rate: null, funds: 1425 }] };
+    current.write();
+
+    const caughtUp = vi.fn();
+    old.onStale = caughtUp;
+    old.data.settings.sound = false;
+    old.write();
+    expect(caughtUp).toHaveBeenCalledOnce();
+    expect(new Store().data).toEqual(current.data);
+  });
+
+  it('keeps saving from one copy, including over a save from the version before', () => {
+    browser(JSON.stringify({ ...defaults(), bankroll: 640 }, null, 1));
+    const s = new Store();
+    s.onStale = () => expect.unreachable();
+    for (const bankroll of [665, 690]) {
+      s.data.bankroll = bankroll;
+      s.write();
+      expect([new Store().data.bankroll, s.stale]).toEqual([bankroll, false]);
+    }
+  });
+
+  it('carries on from the first release, then ignores a page still running it', () => {
+    const first = (bankroll: number) => JSON.stringify({ ...defaults(), welcomed: true, bankroll });
+    const kept = browser(first(640));
+    const s = new Store();
+    expect(s.data.bankroll).toBe(640);
+
+    kept.set('blackjack/save/1', first(615));
+    expect(s.stale).toBe(true);
+
+    const current = new Store();
+    current.data.bankroll = 700;
+    current.write();
+    kept.set('blackjack/save/1', first(1000));
+    expect([current.stale, new Store().data.bankroll]).toEqual([false, 700]);
+  });
+
+  it('writes its progress back after the save is cleared', () => {
+    const kept = browser();
+    const s = new Store();
+    s.data.bankroll = 900;
+    s.write();
+    kept.clear();
+    s.write();
+    expect(new Store().data.bankroll).toBe(900);
   });
 });
 
